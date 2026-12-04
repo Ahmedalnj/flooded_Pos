@@ -15,7 +15,7 @@ export default {
   fetch: withSupabase({ auth: 'user' }, async (request, ctx) => {
     if (request.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
     if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
-    const userId = ctx.userClaims?.sub;
+    const userId = ctx.userClaims?.id;
     if (!userId) return json({ error: 'Sign in as an admin first.' }, 401);
 
     const admin = ctx.supabaseAdmin;
