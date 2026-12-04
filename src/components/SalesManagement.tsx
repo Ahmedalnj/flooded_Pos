@@ -1,7 +1,7 @@
 'use client';
 
 import { FormEvent, useEffect, useMemo, useState } from 'react';
-import { money, Product, supabase, Tier, tierPrice } from '@/lib/supabase';
+import { money, Product, SaleTier, saleUnitPrice, supabase, Tier, tierPrice } from '@/lib/supabase';
 
 const PAGE_SIZE = 25;
 type PaymentMethod = 'cash' | 'card' | 'transfer';
@@ -10,7 +10,7 @@ type SaleLine = {
   product_id: string | null;
   product_name: string;
   category: string;
-  tier: Tier;
+  tier: SaleTier;
   quantity: number;
   original_unit_price: number;
   unit_price: number;
@@ -38,7 +38,8 @@ type EditLine = {
   product_name: string;
   category: string;
   original_unit_price: number;
-  tier: Tier;
+  tier: SaleTier;
+  custom_price: number | null;
   quantity: number;
 };
 type EditPayment = { key: string; method: PaymentMethod; amount: string; account_id: string | null };
@@ -118,7 +119,7 @@ export default function SalesManagement() {
       return haystack.includes(search);
     });
   }, [query, sales, staff]);
-  const draftTotal = draftItems.reduce((sum, item) => sum + tierPrice(item.original_unit_price, item.tier) * item.quantity, 0);
+  const draftTotal = draftItems.reduce((sum, item) => sum + saleUnitPrice(item.original_unit_price, item.tier, item.custom_price) * item.quantity, 0);
   const draftPaid = draftPayments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
 
   function startEditing(sale: SaleRecord) {
@@ -130,6 +131,7 @@ export default function SalesManagement() {
       category: item.category,
       original_unit_price: Number(item.original_unit_price),
       tier: item.tier,
+      custom_price: item.tier === 'CUSTOM' ? Number(item.unit_price) : null,
       quantity: Number(item.quantity),
     })));
     setDraftPayments(sale.payments.map((payment, index) => ({
@@ -171,6 +173,7 @@ export default function SalesManagement() {
         category: item.category,
         original_unit_price: item.original_unit_price,
         tier: item.tier,
+        custom_price: item.tier === 'CUSTOM' ? item.custom_price : null,
         quantity: item.quantity,
       })),
       p_payments: draftPayments.map(payment => ({ method: payment.method, amount: Number(payment.amount), account_id: payment.method === 'transfer' ? payment.account_id : null })),
@@ -227,7 +230,7 @@ export default function SalesManagement() {
       <section className="panel sale-details-panel">
         {!selected ? <div className="empty-state">Select a sale to see its details.</div> : <>
           <div className="panel-head sale-detail-heading"><div><p className="eyebrow">SALE DETAILS</p><h2>#{selected.id.slice(0, 8).toUpperCase()}</h2><p>{new Date(selected.created_at).toLocaleString()} · {staff[selected.sold_by]?.display_name || 'Staff sale'}</p></div><div className="sale-detail-actions"><button className="secondary" disabled={busy} onClick={() => startEditing(selected)}>Edit sale</button><button className="danger-button" disabled={busy} onClick={() => void deleteSale(selected)}>Delete</button></div></div>
-          <div className="sale-detail-table-wrap"><table className="sale-detail-table"><thead><tr><th>PRODUCT</th><th>TIER</th><th>QTY</th><th>UNIT PRICE</th><th>LINE TOTAL</th></tr></thead><tbody>{selected.sale_items.map(item => <tr key={item.id}><td><b>{item.product_name}</b><small>{item.category}</small></td><td>{item.tier} · −{item.tier === 'A' ? 40 : item.tier === 'B' ? 50 : item.tier === 'D' ? 70 : 80}%</td><td>{item.quantity}</td><td>{money(Number(item.unit_price))}</td><td>{money(Number(item.unit_price) * item.quantity)}</td></tr>)}</tbody></table></div>
+          <div className="sale-detail-table-wrap"><table className="sale-detail-table"><thead><tr><th>PRODUCT</th><th>TIER</th><th>QTY</th><th>UNIT PRICE</th><th>LINE TOTAL</th></tr></thead><tbody>{selected.sale_items.map(item => <tr key={item.id}><td><b>{item.product_name}</b><small>{item.category}</small></td><td>{item.tier === 'CUSTOM' ? 'Custom price' : `${item.tier} · −${item.tier === 'A' ? 40 : item.tier === 'B' ? 50 : item.tier === 'D' ? 70 : 80}%`}</td><td>{item.quantity}</td><td>{money(Number(item.unit_price))}</td><td>{money(Number(item.unit_price) * item.quantity)}</td></tr>)}</tbody></table></div>
           <div className="sale-detail-total"><span>{units(selected)} units sold</span><strong>Total · {money(Number(selected.total))}</strong></div>
           <div className="sale-payments"><h3>Payment method</h3>{selected.payments.length === 0 ? <p className="muted">No payment details recorded.</p> : selected.payments.map(payment => <div className="sale-payment-row" key={payment.id}><span>{payment.method}{payment.method === 'transfer' && payment.payment_accounts?.name ? <small>{payment.payment_accounts.name}</small> : null}</span><strong>{money(Number(payment.amount))}</strong></div>)}</div>
         </>}
@@ -239,12 +242,13 @@ export default function SalesManagement() {
         <button type="button" className="close-modal" onClick={() => setEditing(false)}>×</button>
         <p className="eyebrow">EDIT SALE</p><h2>#{selected.id.slice(0, 8).toUpperCase()}</h2>
         <label className="sale-date-field">Sale date and time<input required type="datetime-local" value={draftDate} onChange={event => setDraftDate(event.target.value)} /></label>
-        <div className="editor-section-head"><h3>Products</h3><button type="button" className="secondary" onClick={() => setDraftItems(items => [...items, { key: `new-${Date.now()}`, product_id: null, product_name: '', category: '', original_unit_price: 0, tier: 'A', quantity: 1 }])}>＋ Add product</button></div>
+        <div className="editor-section-head"><h3>Products</h3><button type="button" className="secondary" onClick={() => setDraftItems(items => [...items, { key: `new-${Date.now()}`, product_id: null, product_name: '', category: '', original_unit_price: 0, tier: 'B', custom_price: null, quantity: 1 }])}>＋ Add product</button></div>
         <div className="sale-editor-lines">{draftItems.map((item, index) => <div className="sale-editor-line" key={item.key}>
           <label>Product<select value={item.product_id ?? ''} onChange={event => chooseProduct(index, event.target.value)}>{item.product_id ? null : <option value="">Choose product…</option>}{products.map(product => <option value={product.id} key={product.id}>{product.name}{product.active ? '' : ' · inactive'}</option>)}</select>{!item.product_id && item.product_name && <small>Keeping saved item: {item.product_name} · original {money(item.original_unit_price)}</small>}</label>
-          <label>Tier<select value={item.tier} onChange={event => updateLine(index, { tier: event.target.value as Tier })}>{(['A','B','D','F'] as Tier[]).map(tier => <option value={tier} key={tier}>{tier} · −{tier === 'A' ? 40 : tier === 'B' ? 50 : tier === 'D' ? 70 : 80}%</option>)}</select></label>
+          <label>Tier<select value={item.tier} onChange={event => { const tier = event.target.value as SaleTier; updateLine(index, { tier, custom_price: tier === 'CUSTOM' ? item.custom_price ?? (item.tier === 'CUSTOM' ? null : tierPrice(item.original_unit_price, item.tier)) : null }); }}>{(['A','B','D','F','CUSTOM'] as SaleTier[]).map(tier => <option value={tier} key={tier}>{tier === 'CUSTOM' ? 'Custom price' : `${tier} · −${tier === 'A' ? 40 : tier === 'B' ? 50 : tier === 'D' ? 70 : 80}%`}</option>)}</select></label>
+          {item.tier === 'CUSTOM' && <label>Custom unit price<input required type="number" min="0.01" step="0.01" value={item.custom_price ?? ''} onChange={event => updateLine(index, { custom_price: Number(event.target.value) || null })}/></label>}
           <label>Quantity<input type="number" min="1" step="1" value={item.quantity} onChange={event => updateLine(index, { quantity: Number(event.target.value) })}/></label>
-          <strong className="editor-line-total">{money(tierPrice(item.original_unit_price, item.tier) * item.quantity)}</strong>
+          <strong className="editor-line-total">{money(saleUnitPrice(item.original_unit_price, item.tier, item.custom_price) * item.quantity)}</strong>
           <button type="button" className="remove-line-button" aria-label="Remove product line" onClick={() => setDraftItems(items => items.filter((_, i) => i !== index))}>×</button>
         </div>)}</div>
         <div className="editor-section-head"><h3>Payments</h3><button type="button" className="secondary" onClick={() => setDraftPayments(items => [...items, { key: `pay-${Date.now()}`, method: 'cash', amount: '0.00', account_id: null }])}>＋ Add payment</button></div>

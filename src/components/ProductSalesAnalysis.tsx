@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { money, Product, supabase, Tier, tierPrice } from '@/lib/supabase';
 
-type Summary = { product_id: string; sold_units: number; sold_a: number; sold_b: number; sold_d: number; sold_f: number; revenue_lyd: number };
+type Summary = { product_id: string; sold_units: number; sold_a: number; sold_b: number; sold_d: number; sold_f: number; revenue_lyd: number; sold_custom: number };
 const tiers: Tier[] = ['A', 'B', 'D', 'F'];
 
 export default function ProductSalesAnalysis({ products }: { products: Product[] }) {
@@ -14,7 +14,7 @@ export default function ProductSalesAnalysis({ products }: { products: Product[]
 
   async function load() {
     if (!supabase) return;
-    const { data, error: requestError } = await supabase.from('product_sales_summary').select('product_id,sold_units,sold_a,sold_b,sold_d,sold_f,revenue_lyd');
+    const { data, error: requestError } = await supabase.from('product_sales_summary').select('product_id,sold_units,sold_a,sold_b,sold_d,sold_f,revenue_lyd,sold_custom');
     if (requestError) setError(requestError.message);
     else setSummary(Object.fromEntries((data ?? []).map(row => [row.product_id, row as Summary])));
     setLoading(false);
@@ -31,6 +31,7 @@ export default function ProductSalesAnalysis({ products }: { products: Product[]
     return {
       ...product,
       byTier,
+      soldCustom: Number(current?.sold_custom || 0),
       sold: legacyUnits + Number(current?.sold_units || 0),
       revenue: legacyRevenue + Number(current?.revenue_lyd || 0),
     };
@@ -41,9 +42,9 @@ export default function ProductSalesAnalysis({ products }: { products: Product[]
     <div className="panel-head"><div><h2>Product sales analysis</h2><p>All-time units sold per product, including the workbook baseline.</p></div><span className="result-count">{rows.length} products</span></div>
     <div className="analysis-toolbar"><input aria-label="Search product sales" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search product or category…"/><span>Workbook sales plus POS sales</span></div>
     {error && <p className="error">Couldn’t load product sales: {error}</p>}
-    <div className="product-analysis-scroll"><table className="product-analysis-table"><thead><tr><th>PRODUCT</th><th>CATEGORY</th><th>TIER A</th><th>TIER B</th><th>TIER D</th><th>TIER F</th><th>UNITS SOLD</th><th>SALES VALUE</th></tr></thead><tbody>
-      {rows.map(row => <tr key={row.id}><td>{row.name}</td><td>{row.category}</td><td>{row.byTier.A}</td><td>{row.byTier.B}</td><td>{row.byTier.D}</td><td>{row.byTier.F}</td><td><strong>{row.sold}</strong></td><td>{money(row.revenue)}</td></tr>)}
-      {!loading && rows.length === 0 && <tr><td colSpan={8} className="table-empty">No matching products.</td></tr>}
+    <div className="product-analysis-scroll"><table className="product-analysis-table"><thead><tr><th>PRODUCT</th><th>CATEGORY</th><th>TIER A</th><th>TIER B</th><th>TIER D</th><th>TIER F</th><th>CUSTOM</th><th>UNITS SOLD</th><th>SALES VALUE</th></tr></thead><tbody>
+      {rows.map(row => <tr key={row.id}><td>{row.name}</td><td>{row.category}</td><td>{row.byTier.A}</td><td>{row.byTier.B}</td><td>{row.byTier.D}</td><td>{row.byTier.F}</td><td>{row.soldCustom}</td><td><strong>{row.sold}</strong></td><td>{money(row.revenue)}</td></tr>)}
+      {!loading && rows.length === 0 && <tr><td colSpan={9} className="table-empty">No matching products.</td></tr>}
     </tbody></table></div>
     {loading && <p className="table-loading">Loading product sales…</p>}
   </section>;
