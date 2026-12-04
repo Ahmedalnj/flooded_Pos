@@ -9,7 +9,7 @@ export type Role = 'admin' | 'pos' | 'accounting' | 'customer_service';
 export type Tier = 'A' | 'B' | 'D' | 'F';
 export type Product = {
   id: string; category: string; name: string; original_price: number;
-  opening_stock: number; stock_on_hand: number; legacy_sold: Record<string, number>;
+  legacy_sold: Record<string, number>;
 };
 
 export const tierDiscount: Record<Tier, number> = { A: 0.4, B: 0.5, D: 0.7, F: 0.8 };
