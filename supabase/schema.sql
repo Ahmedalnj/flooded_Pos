@@ -2,6 +2,7 @@ create extension if not exists pgcrypto;
 
 create table if not exists public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
+  email text,
   display_name text,
   role text not null check (role in ('admin','pos','accounting','customer_service')),
   created_at timestamptz not null default now()
@@ -52,6 +53,23 @@ create table if not exists public.sale_items (
 );
 create index if not exists sale_items_sale_idx on public.sale_items(sale_id);
 create index if not exists sale_items_product_idx on public.sale_items(product_id);
+
+alter table public.profiles add column if not exists email text;
+update public.profiles as p set email = u.email
+from auth.users as u where p.id = u.id and p.email is null;
+create unique index if not exists profiles_email_unique_idx on public.profiles (lower(email)) where email is not null;
+
+create or replace view public.product_sales_summary with (security_invoker = true) as
+select product_id,
+  coalesce(sum(quantity), 0)::bigint as sold_units,
+  coalesce(sum(quantity) filter (where tier = 'A'), 0)::bigint as sold_a,
+  coalesce(sum(quantity) filter (where tier = 'B'), 0)::bigint as sold_b,
+  coalesce(sum(quantity) filter (where tier = 'D'), 0)::bigint as sold_d,
+  coalesce(sum(quantity) filter (where tier = 'F'), 0)::bigint as sold_f,
+  coalesce(sum(line_total), 0)::numeric(14,2) as revenue_lyd
+from public.sale_items
+where product_id is not null
+group by product_id;
 
 create table if not exists public.payments (
   id uuid primary key default gen_random_uuid(),
@@ -175,6 +193,7 @@ $$;
 revoke all on function public.checkout_sale(jsonb,jsonb) from public;
 grant execute on function public.checkout_sale(jsonb,jsonb) to authenticated;
 grant select on public.products, public.payment_accounts, public.profiles, public.sales, public.sale_items, public.payments to authenticated;
+grant select on public.product_sales_summary to authenticated;
 grant insert, update, delete on public.products, public.payment_accounts, public.profiles to authenticated;
 
 do $$
@@ -184,5 +203,8 @@ begin
   end if;
   if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'sales') then
     execute 'alter publication supabase_realtime add table public.sales';
+  end if;
+  if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'payment_accounts') then
+    execute 'alter publication supabase_realtime add table public.payment_accounts';
   end if;
 end $$;
