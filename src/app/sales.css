@@ -136,3 +136,6 @@
   .custom-price-control input{height:42px;font-size:14px}
   .custom-price-control button{min-height:42px}
 }
+
+.discount-shortcut{height:38px;min-width:38px;padding:0 7px;border:1px solid #e3e9e5;border-radius:6px;background:#fff;font-size:10px;font-weight:700;color:#647269}.discount-shortcut:hover{background:#f5f8f6;border-color:#b9c8bf}
+@media(max-width:620px){.discount-shortcut{height:42px;min-width:42px;font-size:11px}}
